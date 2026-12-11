@@ -26,6 +26,13 @@ export const pullUcAgent = async () => {
   userCenterStore.getState().update(uca);
 };
 
+const withReturnTo = (url: string) => {
+  const { pathname, search, hash } = window.location;
+  const entry = new URL(url, window.location.origin);
+  entry.searchParams.set('return_to', `${pathname}${search}${hash}`);
+  return entry.toString();
+};
+
 export const getLoginUrl = (uca?: UcAgent) => {
   let ret = RouteAlias.login;
   uca ||= userCenterStore.getState().agent;
@@ -33,13 +40,7 @@ export const getLoginUrl = (uca?: UcAgent) => {
     return ret;
   }
   if (uca.agent_info.prefer_external_login) {
-    const { pathname, search, hash } = window.location;
-    const entry = new URL(
-      uca.agent_info.login_redirect_url,
-      window.location.origin,
-    );
-    entry.searchParams.set('return_to', `${pathname}${search}${hash}`);
-    return entry.toString();
+    return withReturnTo(uca.agent_info.login_redirect_url);
   }
   if (!uca.agent_info.enabled_original_user_system) {
     ret = uca.agent_info.login_redirect_url;
@@ -51,7 +52,8 @@ export const getSignUpUrl = (uca?: UcAgent) => {
   let ret = RouteAlias.signUp;
   uca ||= userCenterStore.getState().agent;
   if (uca?.enabled && uca?.agent_info?.sign_up_redirect_url) {
-    ret = uca.agent_info.sign_up_redirect_url;
+    const url = uca.agent_info.sign_up_redirect_url;
+    ret = uca.agent_info.prefer_external_login ? withReturnTo(url) : url;
   }
   return ret;
 };
