@@ -37,6 +37,7 @@ import (
 	"github.com/apache/answer/internal/service/siteinfo_common"
 	"github.com/apache/answer/internal/service/user_notification_config"
 	"github.com/apache/answer/pkg/checker"
+	"github.com/apache/answer/plugin"
 	"github.com/gin-gonic/gin"
 	"github.com/segmentfault/pacman/errors"
 	"github.com/segmentfault/pacman/log"
@@ -260,6 +261,13 @@ func (uc *UserController) UserLogout(ctx *gin.Context) {
 // @Success 200 {object} handler.RespBody{data=schema.UserLoginResp}
 // @Router /answer/api/v1/user/register/email [post]
 func (uc *UserController) UserRegisterByEmail(ctx *gin.Context) {
+	if userCenter, enabled := plugin.GetUserCenter(); enabled {
+		description := userCenter.Description()
+		if description.PreferExternalLogin && description.SignUpRedirectURL != "" {
+			handler.HandleResponse(ctx, errors.BadRequest(reason.NotAllowedRegistration), nil)
+			return
+		}
+	}
 	// check whether site allow register or not
 	siteInfo, err := uc.siteInfoCommonService.GetSiteLogin(ctx)
 	if err != nil {

@@ -138,10 +138,24 @@ func (uc *UserCenterController) UserCenterLoginRedirect(ctx *gin.Context) {
 func (uc *UserCenterController) UserCenterSignUpRedirect(ctx *gin.Context) {
 	var redirectURL string
 	_ = plugin.CallUserCenter(func(userCenter plugin.UserCenter) error {
+		if starter, ok := userCenter.(interface {
+			StartSignUp(*plugin.GinContext) string
+		}); ok {
+			ctx.Header("Cache-Control", "no-store")
+			ctx.Header("Referrer-Policy", "no-referrer")
+			redirectURL = starter.StartSignUp(ctx)
+			return nil
+		}
 		info := userCenter.Description()
-		redirectURL = info.LoginRedirectURL
+		redirectURL = info.SignUpRedirectURL
+		if redirectURL == "" {
+			redirectURL = info.LoginRedirectURL
+		}
 		return nil
 	})
+	if redirectURL == "" {
+		redirectURL = "/users/register"
+	}
 	ctx.Redirect(http.StatusFound, redirectURL)
 }
 
@@ -159,6 +173,9 @@ func (uc *UserCenterController) UserCenterLoginCallback(ctx *gin.Context) {
 		return
 	}
 	userInfo, err := userCenter.LoginCallback(ctx)
+	if ctx.IsAborted() {
+		return
+	}
 	if err != nil {
 		log.Error(err)
 		if !ctx.IsAborted() {

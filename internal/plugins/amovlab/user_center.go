@@ -93,6 +93,7 @@ func (u *userCenter) Info() plugin.Info {
 func (u *userCenter) Description() plugin.UserCenterDesc {
 	return plugin.UserCenterDesc{
 		Name: "Amovlab", DisplayName: u.Info().Name, Url: u.website.String(),
+		SignUpRedirectURL:         u.website.ResolveReference(&url.URL{Path: "/uc/signup"}).String(),
 		EnabledOriginalUserSystem: true, PreferExternalLogin: true,
 	}
 }
@@ -139,6 +140,15 @@ func localReturnPath(raw string) string {
 
 // StartLogin implements the request-aware Answer user center login entry point.
 func (u *userCenter) StartLogin(c *plugin.GinContext) string {
+	return u.startAuthorization(c, "")
+}
+
+// StartSignUp starts website registration and reuses the normal login callback.
+func (u *userCenter) StartSignUp(c *plugin.GinContext) string {
+	return u.startAuthorization(c, "signup")
+}
+
+func (u *userCenter) startAuthorization(c *plugin.GinContext, prompt string) string {
 	state, verifier := randomToken(), randomToken()
 	returnTo := c.Query("return_to")
 	if returnTo == "" {
@@ -154,17 +164,22 @@ func (u *userCenter) StartLogin(c *plugin.GinContext) string {
 	http.SetCookie(c.Writer, cookie)
 	proof := sha256.Sum256([]byte(verifier))
 	destination := u.website.ResolveReference(&url.URL{Path: "/uc/community/authorize"})
-	destination.RawQuery = url.Values{
+	query := url.Values{
 		"client_id": {u.clientID}, "redirect_uri": {u.callback.String()}, "response_type": {"code"},
 		"state": {state}, "code_challenge_method": {"S256"},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(proof[:])},
-	}.Encode()
+	}
+	if prompt != "" {
+		query.Set("prompt", prompt)
+	}
+	destination.RawQuery = query.Encode()
 	return destination.String()
 }
 
 func (u *userCenter) LoginCallback(c *plugin.GinContext) (*plugin.UserCenterBasicUserInfo, error) {
 	state, code := c.Query("state"), c.Query("code")
-	if !validToken(state) || !validToken(code) {
+	cancelled := c.Query("error") == "access_denied" && code == ""
+	if !validToken(state) || (!cancelled && !validToken(code)) {
 		return nil, errors.New("Amovlab login response is invalid")
 	}
 	cookie := u.flowCookie(state)
@@ -178,6 +193,13 @@ func (u *userCenter) LoginCallback(c *plugin.GinContext) (*plugin.UserCenterBasi
 	var flow loginFlow
 	if err != nil || json.Unmarshal(encoded, &flow) != nil || !validToken(flow.Verifier) {
 		return nil, errors.New("Amovlab login session is invalid")
+	}
+	if cancelled {
+		c.Header("Cache-Control", "no-store")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.Redirect(http.StatusFound, localReturnPath(flow.ReturnTo))
+		c.Abort()
+		return nil, nil
 	}
 	form := url.Values{
 		"code": {code}, "grant_type": {"authorization_code"},
