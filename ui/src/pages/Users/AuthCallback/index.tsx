@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { FC, memo, useEffect } from 'react';
+import { FC, memo, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 
@@ -28,9 +28,39 @@ const Index: FC = () => {
   const { t } = useTranslation('translation', { keyPrefix: 'page_title' });
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const handled = useRef(false);
   useEffect(() => {
-    const token = searchParams.get('access_token');
-    guard.handleLoginWithToken(token, navigate);
+    if (handled.current) {
+      return;
+    }
+    handled.current = true;
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const token =
+      fragment.get('access_token') || searchParams.get('access_token');
+    const returnTo = fragment.get('return_to');
+    if (fragment.has('access_token')) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname,
+      );
+    }
+    let localPath: string | undefined;
+    if (returnTo?.startsWith('/') && !returnTo.startsWith('//')) {
+      try {
+        const target = new URL(returnTo, window.location.origin);
+        if (
+          target.origin === window.location.origin &&
+          !target.pathname.startsWith('/answer/') &&
+          !target.pathname.startsWith('/users/auth-landing')
+        ) {
+          localPath = `${target.pathname}${target.search}${target.hash}`;
+        }
+      } catch {
+        // Invalid return paths fall back to the normal login destination.
+      }
+    }
+    guard.handleLoginWithToken(token, navigate, localPath);
   }, []);
   usePageTags({
     title: t('oauth_callback'),

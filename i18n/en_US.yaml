@@ -1245,6 +1245,7 @@ ui:
       url_label: Are you sure you want to resend the activation email?
       url_text: You can also give the activation link above to the user.
   login:
+    community_login_failed: Amovlab sign-in could not be completed. Please try again.
     login_to_continue: Log in to continue
     info_sign: Don't have an account? <1>Sign up</1>
     info_login: Already have an account? <1>Log in</1>

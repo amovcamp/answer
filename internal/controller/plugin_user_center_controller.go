@@ -22,6 +22,7 @@ package controller
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/apache/answer/internal/base/handler"
 	"github.com/apache/answer/internal/base/middleware"
@@ -84,6 +85,10 @@ func (uc *UserCenterController) UserCenterAgent(ctx *gin.Context) {
 		resp.AgentInfo.Url = info.Url
 		resp.AgentInfo.ControlCenterItems = make([]*schema.ControlCenter, 0)
 		resp.AgentInfo.EnabledOriginalUserSystem = info.EnabledOriginalUserSystem
+		resp.AgentInfo.PreferExternalLogin = info.PreferExternalLogin
+		if info.PreferExternalLogin && info.SignUpRedirectURL == "" {
+			resp.AgentInfo.SignUpRedirectURL = ""
+		}
 		items := uc.ControlCenterItems()
 		for _, item := range items {
 			resp.AgentInfo.ControlCenterItems = append(resp.AgentInfo.ControlCenterItems, &schema.ControlCenter{
@@ -112,10 +117,21 @@ func (uc *UserCenterController) UserCenterPersonalBranding(ctx *gin.Context) {
 func (uc *UserCenterController) UserCenterLoginRedirect(ctx *gin.Context) {
 	var redirectURL string
 	_ = plugin.CallUserCenter(func(userCenter plugin.UserCenter) error {
-		info := userCenter.Description()
-		redirectURL = info.LoginRedirectURL
+		if starter, ok := userCenter.(interface {
+			StartLogin(*plugin.GinContext) string
+		}); ok {
+			ctx.Header("Cache-Control", "no-store")
+			ctx.Header("Referrer-Policy", "no-referrer")
+			redirectURL = starter.StartLogin(ctx)
+			return nil
+		}
+		redirectURL = userCenter.Description().LoginRedirectURL
 		return nil
 	})
+	if redirectURL == "" {
+		ctx.Redirect(http.StatusFound, "/users/login")
+		return
+	}
 	ctx.Redirect(http.StatusFound, redirectURL)
 }
 
@@ -146,7 +162,11 @@ func (uc *UserCenterController) UserCenterLoginCallback(ctx *gin.Context) {
 	if err != nil {
 		log.Error(err)
 		if !ctx.IsAborted() {
-			ctx.Redirect(http.StatusFound, "/50x")
+			if userCenter.Description().PreferExternalLogin {
+				ctx.Redirect(http.StatusFound, "/users/login?community_error=1")
+			} else {
+				ctx.Redirect(http.StatusFound, "/50x")
+			}
 		}
 		return
 	}
@@ -162,6 +182,13 @@ func (uc *UserCenterController) UserCenterLoginCallback(ctx *gin.Context) {
 		return
 	}
 	userCenter.AfterLogin(userInfo.ExternalID, resp.AccessToken)
+	if returnTo := ctx.GetString("user_center_return_to"); returnTo != "" {
+		ctx.Header("Cache-Control", "no-store")
+		ctx.Header("Referrer-Policy", "no-referrer")
+		credentials := url.Values{"access_token": {resp.AccessToken}, "return_to": {returnTo}}
+		ctx.Redirect(http.StatusFound, siteGeneral.SiteUrl+"/users/auth-landing#"+credentials.Encode())
+		return
+	}
 	ctx.Redirect(http.StatusFound, fmt.Sprintf("%s/users/auth-landing?access_token=%s",
 		siteGeneral.SiteUrl, resp.AccessToken))
 }
