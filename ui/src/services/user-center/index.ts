@@ -35,6 +35,7 @@ export interface UcAgent {
     sign_up_redirect_url: string;
     control_center: UcAgentControl[];
     enabled_original_user_system: boolean;
+    prefer_external_login?: boolean;
   };
 }
 

@@ -22,6 +22,8 @@ package user_external_login
 import (
 	"context"
 	"encoding/json"
+	"hash/fnv"
+	"sync"
 	"time"
 
 	"github.com/apache/answer/internal/base/constant"
@@ -41,14 +43,13 @@ import (
 )
 
 type userCenterLoginUserRepo interface {
-	AddUser(ctx context.Context, user *entity.User) (err error)
 	GetByUserID(ctx context.Context, userID string) (userInfo *entity.User, exist bool, err error)
 	GetByUsername(ctx context.Context, username string) (userInfo *entity.User, exist bool, err error)
 	UpdateLastLoginDate(ctx context.Context, userID string) (err error)
 }
 
 type userCenterLoginExternalLoginRepo interface {
-	AddUserExternalLogin(ctx context.Context, user *entity.UserExternalLogin) (err error)
+	CreateUserWithExternalLogin(ctx context.Context, user *entity.User, login *entity.UserExternalLogin) error
 	GetByExternalID(ctx context.Context, provider, externalID string) (
 		userInfo *entity.UserExternalLogin, exist bool, err error)
 	GetUserExternalLoginList(ctx context.Context, userID string) (resp []*entity.UserExternalLogin, err error)
@@ -62,6 +63,7 @@ type userCenterLoginUserCommonService interface {
 
 // UserCenterLoginService user external login service
 type UserCenterLoginService struct {
+	identityLocks         [64]sync.Mutex
 	userRepo              userCenterLoginUserRepo
 	userExternalLoginRepo userCenterLoginExternalLoginRepo
 	userCommonService     userCenterLoginUserCommonService
@@ -110,6 +112,13 @@ func (us *UserCenterLoginService) ExternalLogin(
 			}, nil
 		}
 	}
+
+	provider := userCenter.Info().SlugName
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(provider + ":" + basicUserInfo.ExternalID))
+	lock := &us.identityLocks[hash.Sum32()%uint32(len(us.identityLocks))]
+	lock.Lock()
+	defer lock.Unlock()
 
 	oldExternalLoginUserInfo, exist, err := us.userExternalLoginRepo.GetByExternalID(ctx,
 		userCenter.Info().SlugName, basicUserInfo.ExternalID)
@@ -184,19 +193,13 @@ func (us *UserCenterLoginService) registerNewUser(ctx context.Context, provider 
 	userInfo.LastLoginDate = time.Now()
 	userInfo.Bio = basicUserInfo.Bio
 	userInfo.BioHTML = converter.Markdown2HTML(basicUserInfo.Bio)
-	err = us.userRepo.AddUser(ctx, userInfo)
-	if err != nil {
-		return nil, err
-	}
-
 	metaInfo, _ := json.Marshal(basicUserInfo)
 	newExternalUserInfo := &entity.UserExternalLogin{
-		UserID:     userInfo.ID,
 		Provider:   provider,
 		ExternalID: basicUserInfo.ExternalID,
 		MetaInfo:   string(metaInfo),
 	}
-	err = us.userExternalLoginRepo.AddUserExternalLogin(ctx, newExternalUserInfo)
+	err = us.userExternalLoginRepo.CreateUserWithExternalLogin(ctx, userInfo, newExternalUserInfo)
 	if err != nil {
 		return nil, err
 	}

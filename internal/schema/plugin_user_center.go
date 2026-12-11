@@ -33,6 +33,7 @@ type AgentInfo struct {
 	SignUpRedirectURL         string           `json:"sign_up_redirect_url"`
 	ControlCenterItems        []*ControlCenter `json:"control_center"`
 	EnabledOriginalUserSystem bool             `json:"enabled_original_user_system"`
+	PreferExternalLogin       bool             `json:"prefer_external_login,omitempty"`
 }
 
 type ControlCenter struct {

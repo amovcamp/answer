@@ -21,8 +21,10 @@ package user_external_login
 
 import (
 	"context"
+
 	"encoding/json"
 	"time"
+	"xorm.io/xorm"
 
 	"github.com/apache/answer/internal/base/constant"
 	"github.com/apache/answer/internal/base/data"
@@ -51,6 +53,37 @@ func (ur *userExternalLoginRepo) AddUserExternalLogin(ctx context.Context, user 
 		err = errors.InternalServer(reason.DatabaseError).WithError(err).WithStack()
 	}
 	return
+}
+
+// CreateUserWithExternalLogin persists an Answer account and its initial login together.
+func (ur *userExternalLoginRepo) CreateUserWithExternalLogin(ctx context.Context, user *entity.User, login *entity.UserExternalLogin) error {
+	_, err := ur.data.DB.Transaction(func(session *xorm.Session) (any, error) {
+		session = session.Context(ctx)
+		exists, err := session.Where("provider = ? AND external_id = ?", login.Provider, login.ExternalID).
+			Exist(&entity.UserExternalLogin{})
+		if err != nil {
+			return nil, errors.InternalServer(reason.DatabaseError).WithError(err).WithStack()
+		}
+		if exists {
+			return nil, errors.InternalServer(reason.DatabaseError)
+		}
+		exists, err = session.Where("username = ?", user.Username).Exist(&entity.User{})
+		if err != nil {
+			return nil, errors.InternalServer(reason.DatabaseError).WithError(err).WithStack()
+		}
+		if exists {
+			return nil, errors.InternalServer(reason.UsernameDuplicate)
+		}
+		if _, err := session.Insert(user); err != nil {
+			return nil, errors.InternalServer(reason.DatabaseError).WithError(err).WithStack()
+		}
+		login.UserID = user.ID
+		if _, err := session.Insert(login); err != nil {
+			return nil, errors.InternalServer(reason.DatabaseError).WithError(err).WithStack()
+		}
+		return nil, nil
+	})
+	return err
 }
 
 // UpdateInfo update user info

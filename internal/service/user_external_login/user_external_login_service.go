@@ -45,6 +45,7 @@ import (
 )
 
 type UserExternalLoginRepo interface {
+	CreateUserWithExternalLogin(ctx context.Context, user *entity.User, login *entity.UserExternalLogin) error
 	AddUserExternalLogin(ctx context.Context, user *entity.UserExternalLogin) (err error)
 	UpdateInfo(ctx context.Context, userInfo *entity.UserExternalLogin) (err error)
 	GetByExternalID(ctx context.Context, provider, externalID string) (userInfo *entity.UserExternalLogin, exist bool, err error)

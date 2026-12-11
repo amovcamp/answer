@@ -55,6 +55,7 @@ type UserCenterDesc struct {
 	UserRoleAgentEnabled      bool       `json:"user_role_agent_enabled"`
 	MustAuthEmailEnabled      bool       `json:"must_auth_email_enabled"`
 	EnabledOriginalUserSystem bool       `json:"enabled_original_user_system"`
+	PreferExternalLogin       bool       `json:"prefer_external_login,omitempty"`
 }
 
 type UserStatus int

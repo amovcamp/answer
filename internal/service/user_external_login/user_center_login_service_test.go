@@ -57,11 +57,6 @@ func TestUserCenterFirstLoginCachesExternalID(t *testing.T) {
 
 type userCenterLoginTestUserRepo struct{}
 
-func (*userCenterLoginTestUserRepo) AddUser(_ context.Context, user *entity.User) error {
-	user.ID = "answer-user-1"
-	return nil
-}
-
 func (*userCenterLoginTestUserRepo) GetByUserID(context.Context, string) (*entity.User, bool, error) {
 	return nil, false, nil
 }
@@ -80,8 +75,10 @@ func (*userCenterLoginTestExternalLoginRepo) GetByExternalID(context.Context, st
 	return &entity.UserExternalLogin{}, false, nil
 }
 
-func (r *userCenterLoginTestExternalLoginRepo) AddUserExternalLogin(_ context.Context, user *entity.UserExternalLogin) error {
-	r.added = user
+func (r *userCenterLoginTestExternalLoginRepo) CreateUserWithExternalLogin(_ context.Context, user *entity.User, login *entity.UserExternalLogin) error {
+	user.ID = "answer-user-1"
+	login.UserID = user.ID
+	r.added = login
 	return nil
 }
 

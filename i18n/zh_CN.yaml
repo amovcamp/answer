@@ -1223,6 +1223,7 @@ ui:
       url_label: 确定要重新发送激活邮件吗？
       url_text: 你也可以将上面的激活链接给该用户。
   login:
+    community_login_failed: 阿木实验室登录未完成，请重试。
     login_to_continue: 登录以继续
     info_sign: 没有账户？<1>注册</1>
     info_login: 已经有账户？<1>登录</1>

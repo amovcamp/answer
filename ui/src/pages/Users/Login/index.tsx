@@ -18,7 +18,7 @@
  */
 
 import React, { FormEvent, useState, useEffect } from 'react';
-import { Container, Form, Button, Col } from 'react-bootstrap';
+import { Alert, Container, Form, Button, Col } from 'react-bootstrap';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -184,6 +184,9 @@ const Index: React.FC = () => {
 
   return (
     <Container style={{ paddingTop: '4rem', paddingBottom: '5rem' }}>
+      {searchParams.get('community_error') === '1' && (
+        <Alert variant="warning">{t('community_login_failed')}</Alert>
+      )}
       <WelcomeTitle />
       {step === 1 ? (
         <Col className="mx-auto" md={6} lg={4} xl={3}>
